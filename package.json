@@ -1,0 +1,26 @@
+{
+  "name": "three-playground",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node scripts/gallery.mjs",
+    "previews": "npm run build && node scripts/gallery.mjs --previews"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@retine/sdk": "file:vendors/retine-sdk-0.5.0.tgz",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "@webgpu/types": "^0.1.74",
+    "playwright": "^1.66.0",
+    "typescript": "^6.0.0",
+    "vite": "^8.4.4"
+  }
+}

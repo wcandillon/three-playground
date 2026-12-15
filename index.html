@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Three Playground</title>
+    <meta
+      name="description"
+      content="An interactive collection of Three.js WebGPU examples. Orbit, tune and explore the code behind each scene."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <div class="gallery">
+        <section id="stage" aria-label="Interactive 3D scene">
+          <div id="shadow"></div>
+          <canvas aria-label="Drag to orbit, scroll or pinch to zoom"></canvas>
+          <header>
+            <a class="brand" href="./"
+              ><img src="./mark.svg" width="35" height="35" alt="" />Three Playground</a
+            >
+            <div class="status">
+              <button id="debug" hidden>Inspector</button>
+              <div class="readout">
+                <i></i><span id="backend">Starting</span><span id="fps"></span>
+              </div>
+              <a
+                class="github"
+                href="https://github.com/wcandillon/three-playground"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="GitHub repository"
+              >
+                <svg viewBox="0 0 16 16" fill="currentColor" stroke="none" aria-hidden="true">
+                  <path
+                    d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.18.55-.39v-1.49c-2.23.48-2.69-1.07-2.69-1.07-.36-.92-.89-1.17-.89-1.17-.73-.49.06-.48.06-.48.8.06 1.22.82 1.22.82.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.01.08-2.12 0 0 .67-.22 2.2.82a7.68 7.68 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.11.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.06-1.87 3.74-3.65 3.94.29.25.54.74.54 1.49v2.31c0 .21.14.46.55.39A8 8 0 0 0 8 0Z"
+                  />
+                </svg>
+                <span>GitHub</span>
+                <svg class="arrow" aria-hidden="true"><path d="M3 11 11 3M3 3h8v8" /></svg>
+              </a>
+            </div>
+          </header>
+          <div role="status" id="loading">Preparing scene…</div>
+          <div id="caption">
+            <div class="meta"><span id="number"></span><span id="technique"></span></div>
+            <h1 aria-live="polite"></h1>
+            <a id="code" target="_blank" rel="noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16" />
+              </svg>
+              View source<svg class="arrow" aria-hidden="true"><path d="M3 11 11 3M3 3h8v8" /></svg>
+            </a>
+          </div>
+          <div class="hint">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5.5" y="2" width="13" height="20" rx="6.5" />
+              <path d="M12 6v4" />
+            </svg>
+            Drag to rotate <b>·</b> Scroll to zoom
+          </div>
+          <div id="tools">
+            <div id="settings" hidden>
+              <label for="parameter"><span id="control"></span><output id="value"></output></label>
+              <input id="parameter" type="range" value="50" />
+              <label for="speed">Speed<output id="rate">1×</output></label>
+              <input id="speed" type="range" min=".1" max="2" step=".1" value="1" />
+            </div>
+            <button id="play" title="Pause (space)" aria-label="Pause">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" stroke="none" d="M5.5 4h4v16h-4zm9 0h4v16h-4z" />
+              </svg>
+            </button>
+            <button
+              id="reset"
+              title="Reset view and settings (R)"
+              aria-label="Reset view and settings"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 10a8.25 8.25 0 1 1 1 7M4 4v6h6" />
+              </svg>
+            </button>
+            <button
+              id="tune"
+              title="Scene settings"
+              aria-label="Scene settings"
+              aria-expanded="false"
+              aria-controls="settings"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 7h4m5 0h9M3 17h9m5 0h4" />
+                <circle cx="9.5" cy="7" r="2.5" />
+                <circle cx="14.5" cy="17" r="2.5" />
+              </svg>
+            </button>
+            <button id="expand" aria-label="Expand scene" title="Expand scene (F)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+              </svg>
+            </button>
+          </div>
+        </section>
+        <nav aria-label="Examples">
+          <div id="list"></div>
+          <footer>
+            <span id="version"></span>
+            <a id="telemetry" href="https://retine.dev/" target="_blank" rel="noreferrer" hidden
+              >Telemetry by <strong>Retine</strong
+              ><svg class="arrow" aria-hidden="true"><path d="M3 11 11 3M3 3h8v8" /></svg
+            ></a>
+          </footer>
+        </nav>
+      </div>
+    </main>
+    <noscript>Enable JavaScript to run the Three.js examples.</noscript>
+  </body>
+</html>

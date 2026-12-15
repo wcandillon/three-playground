@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import { preview } from "vite";
+
+const previews = process.argv.includes("--previews");
+const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const browser = await chromium.launch({ channel: process.env.CHANNEL });
+
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1024, height: 600 },
+    reducedMotion: "reduce",
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.route("https://retine.dev/**", (route) => {
+    errors.push("Unexpected Retine request from an automated browser");
+    return route.abort();
+  });
+  if (previews) {
+    await page.route("**/previews/*.webp", (route) => route.fulfill({ status: 204 }));
+  }
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForSelector("#loading[hidden]", { state: "attached" });
+  assert.equal(await page.textContent("#fps"), "Paused");
+  assert.equal(await page.locator("[data-retine-dock]").count(), 0);
+  const backend = await page.textContent("#backend");
+  assert.ok(["WebGPU", "WebGL 2"].includes(backend));
+  console.log("Rendered with", backend);
+
+  const links = await page.locator(".example").all();
+  assert.ok(links.length > 0);
+  for (const link of links) {
+    const id = (await link.getAttribute("href")).slice(1);
+    await link.click();
+    await page.waitForSelector(`a[href="#${id}"][aria-current]`);
+    assert.ok((await page.getAttribute("#code", "href")).endsWith("/" + id + ".ts"));
+    console.log(await page.textContent("h1"));
+    if (previews) {
+      await page.click("#expand");
+      await page.waitForFunction(() => document.querySelector("canvas").height === innerHeight);
+      // Wait for the resized WebGPU surface to present before sampling it.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      // Capture the canvas and its contact shadow, leaving the interface out.
+      const png = await page.screenshot({ style: "#tools { visibility: hidden }" });
+      const webp = await page.evaluate(async (src) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + src;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 512;
+        canvas.height = 300;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(image, 0, 0, 512, 300);
+        return canvas.toDataURL("image/webp", 0.92).split(",")[1];
+      }, png.toString("base64"));
+      await writeFile("public/previews/" + id + ".webp", Buffer.from(webp, "base64"));
+      await page.keyboard.press("Escape");
+    }
+    await page.click("#tune");
+    await page.locator("#parameter").press("ArrowRight");
+    assert.equal(await page.textContent("#value"), "51%");
+    await page.click("#reset");
+    assert.equal(await page.textContent("#value"), "50%");
+    await page.keyboard.press("Escape");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.waitForURL("**/" + (await links[0].getAttribute("href")));
+  await page.click("#play");
+  await page.waitForFunction(() => /^\d+ FPS$/.test(document.querySelector("#fps").textContent));
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  await server.close();
+}
