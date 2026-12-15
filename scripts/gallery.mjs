@@ -101,6 +101,57 @@ try {
   await page.click("#play");
   await page.waitForFunction(() => /^\d+ FPS$/.test(document.querySelector("#fps").textContent));
   assert.deepEqual(errors, []);
+
+  // Pose as a visitor and intercept the reports, so nothing reaches the project.
+  if (backend === "WebGPU" && !previews) {
+    const visitor = await browser.newPage({ viewport: { width: 1024, height: 600 } });
+    await visitor.addInitScript(() =>
+      Object.defineProperty(navigator, "webdriver", { value: false }),
+    );
+    const reports = [];
+    visitor.on("pageerror", (error) => errors.push(error.message));
+    visitor.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) errors.push(message.text());
+    });
+    await visitor.route("https://retine.dev/**", (route) => {
+      reports.push(JSON.parse(route.request().postData()));
+      return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*" } });
+    });
+    const captures = () => reports.flatMap((report) => report.captures ?? []);
+    const until = async (condition, what) => {
+      for (let i = 0; i < 100; i++) {
+        if (condition()) return;
+        await visitor.waitForTimeout(100);
+      }
+      assert.fail("Timed out waiting for " + what);
+    };
+    await visitor.goto(server.resolvedUrls.local[0]);
+    const labels = [];
+    for (const link of links) {
+      const id = (await link.getAttribute("href")).slice(1);
+      labels.push(id);
+      await visitor.click(`a[href="#${id}"]`);
+      await until(() => captures().some(({ label }) => label === id), "the capture of " + id);
+    }
+    // Returning to a scene must not capture it again.
+    await visitor.click(`a[href="#${labels[0]}"]`);
+    await visitor.waitForTimeout(2000);
+    assert.deepEqual(
+      captures().map(({ label }) => label),
+      labels,
+    );
+    for (const { width, height } of captures()) assert.deepEqual([width, height], [512, 300]);
+    const { session } = reports.find((report) => report.session);
+    assert.equal(session.status, "ok");
+    assert.ok(session.features.length > 0);
+    assert.ok(Object.keys(session.limits).length > 0);
+    // Timings wait for the next report or for the page to hide.
+    await visitor.evaluate(() => dispatchEvent(new Event("pagehide")));
+    await until(() => reports.some((report) => report.samples?.frameMs), "frame timings");
+    assert.deepEqual(errors, []);
+    if (process.env.REPORTS) await writeFile(process.env.REPORTS, JSON.stringify(reports));
+    console.log("Reported", session.features.length, "features and", labels.length, "captures");
+  }
 } finally {
   await browser.close();
   await server.close();

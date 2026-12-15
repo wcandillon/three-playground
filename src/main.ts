@@ -11,7 +11,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { examples } from "./examples";
 import { studio, type Study } from "./studio";
-import { monitor } from "./retine";
+import { monitor, openGPU } from "./retine";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = document.querySelector("canvas")!;
@@ -45,7 +45,7 @@ let previous = 0;
 let interval = 0;
 let frames = 0;
 
-const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true });
+let renderer: WebGPURenderer;
 const scene = new Scene();
 const group = new Group();
 scene.add(group);
@@ -228,8 +228,17 @@ function shortcut(event: KeyboardEvent) {
 }
 
 async function start() {
+  const gpu = await openGPU();
+  renderer = new WebGPURenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    device: gpu?.device,
+    trackTimestamp: gpu?.device.features.has("timestamp-query"),
+  });
   await renderer.init();
   const observer = await monitor(
+    gpu,
     renderer,
     scene,
     camera,
@@ -268,11 +277,21 @@ async function start() {
   };
 
   await renderer.setAnimationLoop((now) => {
-    if (!study || (!playing && !dirty)) return;
-    if (previous && playing) {
-      const delta = now - previous;
+    if (!study) return;
+    // Once the scene is on screen, spend one tick on its reference frame. Skip the
+    // live render in that tick: Three.js uploads instance matrices once per tick.
+    const { id } = examples[index];
+    if (!dirty && observer.needsCapture(id)) {
+      study.update(0, 0.5);
+      observer.capture(id);
+      previous = 0;
+      dirty = true;
+      return;
+    }
+    if (!playing && !dirty) return;
+    const delta = previous && playing ? now - previous : 0;
+    if (delta) {
       elapsed += Math.min(0.06, delta / 1000) * speed.valueAsNumber;
-      observer.frame(delta);
       interval += delta;
       frames++;
       if (interval > 500) {
@@ -283,6 +302,7 @@ async function start() {
     previous = now;
     study.update(elapsed, parameter.valueAsNumber / 100);
     renderer.render(scene, camera);
+    if (delta) observer.frame(delta);
     loading.hidden = true;
     dirty = false;
   });
@@ -295,7 +315,8 @@ async function start() {
     observer.dispose();
     clearScene();
     scene.environment?.dispose();
-    void renderer.dispose();
+    // Three.js leaves a device it did not create to its owner.
+    void renderer.dispose().then(() => gpu?.device.destroy());
   }
   import.meta.hot?.dispose(dispose);
   window.addEventListener("pagehide", (e) => {
