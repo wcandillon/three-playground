@@ -64,9 +64,12 @@
           </div>
           <div id="tools">
             <div id="settings" hidden>
-              <label for="parameter"><span id="control"></span><output id="value"></output></label>
+              <strong>Scene settings</strong>
+              <label for="parameter"
+                ><span id="control"></span><output id="value" for="parameter"></output
+              ></label>
               <input id="parameter" type="range" value="50" />
-              <label for="speed">Speed<output id="rate">1×</output></label>
+              <label for="speed">Speed<output id="rate" for="speed">1×</output></label>
               <input id="speed" type="range" min=".1" max="2" step=".1" value="1" />
             </div>
             <button id="play" title="Pause (space)" aria-label="Pause">
@@ -107,6 +110,15 @@
           <div id="list"></div>
           <footer>
             <span id="version"></span>
+            <div id="pager">
+              <button id="previous" aria-label="Previous scene" aria-keyshortcuts="ArrowLeft">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+              </button>
+              <span id="position"></span>
+              <button id="next" aria-label="Next scene" aria-keyshortcuts="ArrowRight">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+              </button>
+            </div>
             <a id="telemetry" href="https://retine.dev/" target="_blank" rel="noreferrer" hidden
               >Telemetry by <strong>Retine</strong
               ><svg class="arrow" aria-hidden="true"><path d="M3 11 11 3M3 3h8v8" /></svg

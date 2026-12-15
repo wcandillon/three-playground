@@ -14,6 +14,7 @@ import type { Example } from "../studio";
 export const mercury: Example = {
   id: "mercury",
   title: "Liquid Metal",
+  accent: "#5d5784",
   technique: "TSL displacement",
   create(group) {
     const time = uniform(0),

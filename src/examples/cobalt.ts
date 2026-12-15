@@ -13,6 +13,7 @@ import type { Example } from "../studio";
 export const cobalt: Example = {
   id: "cobalt",
   title: "Cobalt Twist",
+  accent: "#274cf3",
   technique: "Instanced geometry",
   create(group) {
     const count = 198;

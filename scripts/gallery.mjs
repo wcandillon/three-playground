@@ -12,6 +12,9 @@ try {
     viewport: { width: 1024, height: 600 },
     reducedMotion: "reduce",
   });
+  if (process.argv.includes("--webgl")) {
+    await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
+  }
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -30,6 +33,7 @@ try {
   assert.equal(await page.locator("[data-retine-dock]").count(), 0);
   const backend = await page.textContent("#backend");
   assert.ok(["WebGPU", "WebGL 2"].includes(backend));
+  if (process.argv.includes("--webgl")) assert.equal(backend, "WebGL 2");
   console.log("Rendered with", backend);
 
   const links = await page.locator(".example").all();
@@ -51,7 +55,7 @@ try {
           ),
       );
       // Capture the canvas and its contact shadow, leaving the interface out.
-      const png = await page.screenshot({ style: "#tools { visibility: hidden }" });
+      const png = await page.screenshot({ style: "#tools, #pager { visibility: hidden }" });
       const webp = await page.evaluate(async (src) => {
         const image = new Image();
         image.src = "data:image/png;base64," + src;
@@ -76,6 +80,24 @@ try {
   }
   await page.keyboard.press("ArrowRight");
   await page.waitForURL("**/" + (await links[0].getAttribute("href")));
+  // The same paging controls should wrap with the strip visible and hidden.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click("#previous");
+  await page.waitForURL("**/" + (await links.at(-1).getAttribute("href")));
+  await page.click("#expand");
+  await page.click("#next");
+  await page.waitForURL("**/" + (await links[0].getAttribute("href")));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#list:visible");
+  await page.waitForFunction(() => {
+    const current = document.querySelector("#list a[aria-current]");
+    const bounds = current.getBoundingClientRect();
+    return (
+      current === current.parentElement.firstElementChild &&
+      bounds.left >= 0 &&
+      bounds.right <= innerWidth
+    );
+  });
   await page.click("#play");
   await page.waitForFunction(() => /^\d+ FPS$/.test(document.querySelector("#fps").textContent));
   assert.deepEqual(errors, []);

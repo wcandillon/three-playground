@@ -15,6 +15,7 @@ import type { Example } from "../studio";
 export const bloom: Example = {
   id: "bloom",
   title: "Paper Bloom",
+  accent: "#c12e3b",
   technique: "Parametric surfaces",
   create(group) {
     // A single curled petal, repeated at the golden angle.

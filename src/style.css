@@ -43,6 +43,7 @@ main {
   display: flex;
   flex-direction: column;
   min-height: 100%;
+  position: relative;
 }
 a,
 button {
@@ -93,10 +94,15 @@ svg.arrow {
   position: absolute;
   width: min(39cqw, 64cqh);
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scaleX(var(--scale, 1));
   top: 84%;
   height: 10%;
-  background: radial-gradient(ellipse closest-side, #25164632, #2516460e 58%, transparent);
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(in srgb, var(--highlight) 7%, #211c3633),
+    #2516460c 58%,
+    transparent
+  );
   filter: blur(5px);
 }
 canvas {
@@ -163,7 +169,7 @@ header > * {
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  min-width: 45px;
+  min-width: 60px;
 }
 #fps:not(:empty)::before {
   content: "·";
@@ -282,6 +288,21 @@ h1 {
 #tools button:hover,
 #code:hover {
   background: var(--hover);
+  box-shadow: 0 4px 14px #19223d0b;
+}
+#tools button,
+#code,
+#pager button {
+  transition:
+    background 0.18s,
+    color 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+}
+#tools button:active,
+#code:active,
+#pager button:active {
+  transform: scale(0.94);
 }
 #tools button[aria-expanded="true"] {
   background: var(--ink);
@@ -291,9 +312,17 @@ h1 {
   position: absolute;
   bottom: calc(100% + 14px);
   right: 0;
-  width: 235px;
+  width: min(260px, 90cqw);
+  background: #ffffffed;
+  box-shadow: 0 8px 40px #17264312;
   border-radius: 17px;
   padding: 20px;
+}
+#settings strong {
+  display: block;
+  letter-spacing: -0.025em;
+  margin-bottom: 20px;
+  font-weight: 620;
 }
 #settings label {
   display: flex;
@@ -302,22 +331,42 @@ h1 {
   font-size: 13px;
 }
 output {
-  font-weight: 450;
+  font-weight: 520;
+  color: var(--highlight);
   font-variant-numeric: tabular-nums;
 }
-input {
-  width: 100%;
+input[type="range"] {
+  appearance: none;
   display: block;
-  margin: 12px 0 0;
-  accent-color: var(--highlight);
+  margin: 5px 0 -6px;
+  width: 100%;
+  background: linear-gradient(to right, var(--highlight) var(--fill), #e0e4ec var(--fill)) center /
+    100% 4px no-repeat;
+  height: 26px;
   cursor: pointer;
 }
+input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border: 2px solid var(--highlight);
+  box-shadow: 0 1px 4px #1d273636;
+  border-radius: 50%;
+}
+input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: 2px solid var(--highlight);
+  border-radius: 50%;
+}
 input + label {
-  margin-top: 18px;
+  margin-top: 20px;
 }
 nav {
   background: var(--panel);
-  padding: clamp(19px, 2.7cqh, 40px) 0 max(17px, env(safe-area-inset-bottom));
+  padding: clamp(12px, 1.8cqh, 25px) 0 max(17px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 #list,
@@ -325,35 +374,50 @@ footer {
   padding-inline: var(--pad);
 }
 #list {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: clamp(14px, 1.5cqw, 34px);
+  position: relative;
+  display: flex;
+  gap: clamp(14px, 1.15cqw, 25px);
+  padding-block: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--pad);
+  scrollbar-width: none;
 }
 .example {
-  min-width: 0;
+  flex: 1 0 110px;
   display: grid;
-  gap: 12px;
-  font-size: 14px;
-  letter-spacing: -0.022em;
+  gap: 11px;
+  font-size: clamp(13px, 1cqw, 15px);
+  letter-spacing: -0.025em;
   font-weight: 510;
+  white-space: nowrap;
   border-radius: 12px;
+  scroll-snap-align: center;
 }
 .example img {
   width: 100%;
-  aspect-ratio: 1.707;
+  aspect-ratio: 1.42;
   object-fit: cover;
   background: var(--studio);
   display: block;
   border-radius: 11px;
-  transition: transform 0.25s;
+  transition:
+    transform 0.24s,
+    box-shadow 0.24s;
 }
-.example:hover img {
-  transform: translateY(-3px);
+@media (hover: hover) {
+  .example:hover img {
+    transform: translateY(-3px);
+    box-shadow: 0 3px 12px -5px color-mix(in srgb, var(--accent), transparent 65%);
+  }
+  .example:hover {
+    color: var(--accent);
+  }
 }
 .example span {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
 }
 .example small {
   font:
@@ -370,7 +434,7 @@ footer {
   color: var(--highlight);
 }
 footer {
-  margin-top: clamp(16px, 2.7cqh, 42px);
+  margin-top: clamp(10px, 1.8cqh, 28px);
   justify-content: space-between;
   color: var(--muted);
   font-size: 12px;
@@ -385,7 +449,55 @@ footer strong {
 footer .arrow {
   transform: scale(0.82);
 }
-.expanded nav,
+#pager {
+  display: none;
+  align-items: center;
+  color: var(--ink);
+  font:
+    12px ui-monospace,
+    monospace;
+}
+#pager button {
+  height: 36px;
+  width: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+#pager button:focus-visible {
+  outline-offset: -3px;
+}
+#pager button:hover {
+  background: #1926520a;
+}
+#pager svg {
+  width: 17px;
+  height: 17px;
+}
+#position {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.expanded nav {
+  display: contents;
+}
+.expanded footer {
+  display: flex;
+  position: absolute;
+  bottom: var(--edge);
+  left: var(--pad);
+  padding: 0;
+}
+.expanded #pager {
+  display: flex;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  height: 43px;
+  backdrop-filter: blur(18px);
+}
+.expanded footer > :not(#pager),
+.expanded #list,
 .expanded #caption,
 .expanded header,
 .expanded .hint {
@@ -394,6 +506,30 @@ footer .arrow {
 .expanded #stage {
   min-height: 100cqh;
 }
+@container viewport (max-width: 1340px) {
+  .example small {
+    display: none;
+  }
+}
+.scrollable #pager {
+  display: flex;
+}
+.scrollable footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  margin-top: 4px;
+}
+footer a {
+  justify-self: end;
+}
+@container viewport (max-width: 1205px) {
+  .example {
+    flex: 0 0 clamp(132px, 16cqw, 162px);
+  }
+  nav {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}
 @container viewport (max-width: 1050px) {
   .example {
     font-size: 13px;
@@ -401,9 +537,7 @@ footer .arrow {
   .example span {
     gap: 6px;
   }
-  .example small {
-    display: none;
-  }
+
   .hint {
     display: none;
   }
@@ -478,33 +612,42 @@ footer .arrow {
     padding: 9px 13px;
   }
   #list {
-    overflow-x: auto;
-    display: flex;
-    scroll-snap-type: x proximity;
-    scroll-padding: 0 var(--pad);
     padding-block: 7px;
-    scrollbar-width: none;
   }
   .example {
     flex: 0 0 clamp(132px, 33cqw, 176px);
     gap: 9px;
-    scroll-snap-align: start;
   }
   .example img {
-    height: auto;
+    aspect-ratio: 1.54;
   }
   nav {
     padding-top: 12px;
   }
   footer {
-    margin-top: 12px;
+    margin-top: 2px;
     font-size: 11px;
+  }
+}
+@container viewport (max-width: 440px) {
+  #pager button {
+    width: 32px;
+  }
+  #position {
+    font-size: 11px;
+  }
+  footer .arrow {
+    display: none;
+  }
+  .expanded #pager {
+    height: 38px;
   }
 }
 @container viewport (max-width: 365px) {
   .gallery {
     --pad: 14px;
   }
+  #position,
   #code .arrow,
   .brand img {
     display: none;
@@ -534,11 +677,15 @@ footer .arrow {
   #list {
     padding-block: 6px;
   }
+  .example {
+    flex: 1 0 98px;
+  }
   .example img {
     height: 64px;
+    aspect-ratio: auto;
   }
   .example span,
-  footer,
+  .gallery:not(.expanded) footer,
   .hint {
     display: none;
   }

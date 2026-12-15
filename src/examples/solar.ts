@@ -15,6 +15,7 @@ import type { Example } from "../studio";
 export const solar: Example = {
   id: "solar",
   title: "Solar Drift",
+  accent: "#aa5808",
   technique: "GPU particles",
   create(group) {
     // Store orbits, not Cartesian positions. TSL moves every particle on

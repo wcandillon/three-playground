@@ -18,6 +18,7 @@ export type Study = {
 export type Example = {
   id: string;
   title: string;
+  accent: string;
   technique: string;
   create: (group: Group) => Study;
 };

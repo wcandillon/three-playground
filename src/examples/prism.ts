@@ -22,6 +22,7 @@ import type { Example } from "../studio";
 export const prism: Example = {
   id: "prism",
   title: "Thin Film",
+  accent: "#8240cb",
   technique: "Fresnel shading",
   create(group) {
     const phase = uniform(0);

@@ -5,6 +5,7 @@ import type { Example } from "../studio";
 export const tide: Example = {
   id: "tide",
   title: "Jade Tide",
+  accent: "#00755a",
   technique: "Wave interference",
   create(group) {
     const side = 46;

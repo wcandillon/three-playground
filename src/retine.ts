@@ -1,3 +1,4 @@
+import { name, version } from "../package.json";
 import { REVISION, type WebGPURenderer, type Scene, type PerspectiveCamera } from "three/webgpu";
 import type { DebugSession } from "@retine/sdk/debug";
 import { init } from "@retine/sdk";
@@ -14,7 +15,7 @@ export async function monitor(
     projectId: "o2emjAaxOILxeEj9Bjlw",
     key: "EXa4X9e2VBP9SJo8uG0D4kCmYk7EtNci",
     endpoint: "https://retine.dev/api/ingest",
-    app: { name: "three-playground", version: "1.0.0" },
+    app: { name, version },
     performance: true,
     development: import.meta.env.DEV,
     page,
