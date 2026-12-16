@@ -11,7 +11,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { examples } from "./examples";
 import { studio, type Study } from "./studio";
-import { monitor, openGPU } from "./retine";
+import { connect, monitor, openGPU } from "./retine";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = document.querySelector("canvas")!;
@@ -227,8 +227,23 @@ function shortcut(event: KeyboardEvent) {
   if (event.code === "KeyF") toggleSize();
 }
 
+// Sent with each error, to tell what the visitor was looking at.
+const retine = connect({
+  page: () => "/three-playground/" + examples[index].id,
+  state: () => ({
+    backend: get("backend").textContent,
+    canvas: canvas.width + "x" + canvas.height,
+    expanded: gallery.classList.contains("expanded"),
+    playing,
+    elapsed: Math.round(elapsed),
+    parameter: parameter.valueAsNumber,
+    speed: speed.valueAsNumber,
+    uptime: Math.round(performance.now() / 1000),
+  }),
+});
+
 async function start() {
-  const gpu = await openGPU();
+  const gpu = await openGPU(retine);
   renderer = new WebGPURenderer({
     canvas,
     antialias: true,
@@ -237,13 +252,7 @@ async function start() {
     trackTimestamp: gpu?.device.features.has("timestamp-query"),
   });
   await renderer.init();
-  const observer = await monitor(
-    gpu,
-    renderer,
-    scene,
-    camera,
-    () => "/three-playground/" + examples[index].id,
-  );
+  const observer = await monitor(retine, gpu, renderer, scene, camera);
   get("backend").textContent = "isWebGPUBackend" in renderer.backend ? "WebGPU" : "WebGL 2";
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
@@ -255,6 +264,8 @@ async function start() {
   resize();
   studio(scene);
   showExample();
+  // Pipelines created asynchronously can be timed, and do not block the page.
+  await renderer.compileAsync(scene, camera);
   playback();
   parameter.oninput = speed.oninput = values;
   play.onclick = () => {
@@ -303,6 +314,7 @@ async function start() {
     study.update(elapsed, parameter.valueAsNumber / 100);
     renderer.render(scene, camera);
     if (delta) observer.frame(delta);
+    if (!loading.hidden) observer.shown();
     loading.hidden = true;
     dirty = false;
   });
@@ -326,6 +338,8 @@ async function start() {
 
 start().catch((error) => {
   console.error(error);
+  retine.captureError(error);
+  retine.reportFallback("message");
   loading.textContent =
     "Couldn’t start the renderer. Try a browser with WebGPU or WebGL 2 enabled.";
   get("backend").textContent = "Unavailable";

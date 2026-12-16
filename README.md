@@ -30,13 +30,15 @@ Open the local Vite URL. Drag to orbit, scroll or pinch to zoom, and use the sli
 
 [The integration](src/retine.ts) calls `observeThree` after `renderer.init()` and before drawing. In development the debugger docks on the left, or below the scene on small screens. Close it to see the gallery alone. **Inspector** opens it again. Development sessions stay out of Fleet. Captures still upload, marked as development.
 
-Three.js discards the adapter it requests, which leaves Retine with a GPU name and no capabilities. The gallery opens the device itself and passes it to the renderer, then gives Retine the original adapter so features and limits appear in Capabilities and Reach.
+Three.js discards the adapter it requests, which leaves Retine with a GPU name and no capabilities. The gallery opens the device itself and passes it to the renderer, then gives Retine the original adapter so features and limits appear in Capabilities and Reach. When WebGPU is missing or refused, the session says whether the API, the adapter or the device was the problem, and that the visitor saw WebGL 2 instead.
+
+Three.js also catches pipeline errors and only logs them. The gallery forwards those, along with uncaught exceptions. Each error carries the active scene, backend, canvas size and settings.
 
 With WebGPU, each scene uploads one capture per page load, or per tab in development. It is a separate 512 × 300 render with a fixed camera, time and settings, so the window size and orbit do not affect it. The label is the scene ID. Retine groups captures by exact bytes. The same GPU can occasionally produce a second variant with tiny edge differences, so use **Compare** before treating one as a rendering bug.
 
-Production builds, including `npm run preview`, report GPU and renderer information, errors, captures, shader timings, frame intervals and GPU pass times to Retine. Frame and GPU sampling starts after 60 frames and keeps 16 samples. GPU pass times need the `timestamp-query` feature. The SDK keeps one session per page load. The session records the initial scene and errors use the active scene path. Switching scenes disposes their resources and keeps the same observed renderer.
+Production builds, including `npm run preview`, report GPU and renderer information, errors, captures, shader timings, frame intervals and GPU pass times to Retine. Frame and GPU sampling starts after 60 frames and keeps 16 samples, one every 15 frames. The first scene compiles asynchronously so that its pipelines can be timed. GPU pass times need the `timestamp-query` feature. The SDK keeps one session per page load. The session records the initial scene and errors use the active scene path. Switching scenes disposes their resources and keeps the same observed renderer.
 
-The [compiled web SDK](vendors/retine-sdk-0.5.0.tgz) is a preview package installed through the lockfile. No private registry is needed. **For your own deployment**, replace the project ID and public write key in [src/retine.ts](src/retine.ts). Retine reads the app name and version from [package.json](package.json). The browser key can append reports only.
+The [compiled web SDK](vendors/retine-sdk-0.7.0.tgz) is a preview package installed through the lockfile. No private registry is needed. **For your own deployment**, replace the project ID and public write key in [src/retine.ts](src/retine.ts). Retine reads the app name and version from [package.json](package.json). The browser key can append reports only.
 
 ## Add a study
 
@@ -53,6 +55,6 @@ npm test -- --webgl
 npm run previews
 ```
 
-With Chrome installed, use `CHANNEL=chrome npm test` and `CHANNEL=chrome npm run previews` instead. The optional `--webgl` flag checks the WebGL 2 fallback. The browser checks exercise the production build, navigation, reduced motion, playback, scene parameters and reset. Automated sessions do not report to Retine. With WebGPU, the checks also pose as a visitor and intercept the reports to verify the capabilities, captures and timings.
+With Chrome installed, use `CHANNEL=chrome npm test` and `CHANNEL=chrome npm run previews` instead. The optional `--webgl` flag checks the WebGL 2 fallback. The browser checks exercise the production build, navigation, reduced motion, playback, scene parameters and reset. Automated sessions do not report to Retine. With WebGPU, the checks also pose as a visitor and intercept the reports to verify the capabilities, captures, timings, fallbacks and pipeline errors.
 
 `npm run build` type-checks and builds into `dist/`. [GitHub Actions](.github/workflows/pages.yml) deploys that directory to Pages on pushes to `main`. To deploy a fork, select **GitHub Actions** under **Settings → Pages** and update the links to your repository.

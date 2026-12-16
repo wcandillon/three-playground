@@ -3,41 +3,18 @@ import {
   CanvasTarget,
   PerspectiveCamera,
   REVISION,
+  setConsoleFunction,
   type Scene,
   type WebGPURenderer,
 } from "three/webgpu";
 import type { DebugSession } from "@retine/sdk/debug";
-import { init } from "@retine/sdk";
+import { init, type Retine, type RetineOptions } from "@retine/sdk";
 import { observeThree } from "@retine/sdk/three";
 
 export type GPU = { adapter: GPUAdapter; device: GPUDevice };
 
-// Three.js discards the adapter it requests, and a device only exposes its own
-// negotiated limits. Open the device here, the way Three.js would, so Retine can
-// report what the adapter supports. Without one, Three.js falls back to WebGL 2.
-export async function openGPU(): Promise<GPU | undefined> {
-  try {
-    const adapter = await navigator.gpu?.requestAdapter({ featureLevel: "compatibility" });
-    if (!adapter) return;
-    const requiredFeatures = [...adapter.features] as GPUFeatureName[];
-    return { adapter, device: await adapter.requestDevice({ requiredFeatures }) };
-  } catch (error) {
-    console.warn("Couldn’t open a WebGPU device.", error);
-  }
-}
-
-// The SDK keeps 16 samples of each timing. Skip startup so they describe steady playback.
-const WARMUP = 60;
-const SAMPLES = 16;
-
-// Attach once to the live renderer. Scene changes keep the same scene and camera.
-export async function monitor(
-  gpu: GPU | undefined,
-  renderer: WebGPURenderer,
-  scene: Scene,
-  camera: PerspectiveCamera,
-  page: () => string,
-) {
+// Create the client before touching the GPU, so failures during startup are reported too.
+export function connect(options: Pick<RetineOptions, "page" | "state">) {
   const retine = init({
     projectId: "o2emjAaxOILxeEj9Bjlw",
     key: "EXa4X9e2VBP9SJo8uG0D4kCmYk7EtNci",
@@ -45,8 +22,67 @@ export async function monitor(
     app: { name, version },
     performance: true,
     development: import.meta.env.DEV,
-    page,
+    // Sessions where WebGPU failed are not reported by the Three.js observer.
+    platform: { libraries: { three: REVISION } },
+    ...options,
   });
+  addEventListener("error", ({ error }) => error && retine.captureError(error));
+  addEventListener("unhandledrejection", ({ reason }) => retine.captureError(reason));
+  // Three.js catches pipeline errors and only logs them. Leave out what the SDK
+  // already observes on the device: uncaptured errors, device loss, shader messages
+  // and pipelines created asynchronously.
+  const observed = /Uncaptured WebGPU|WebGPU Device Lost|WebGPURenderer \[|Async \w+ pipeline/;
+  setConsoleFunction((type, message, ...params) => {
+    console[type](message, ...params);
+    if (type !== "error" || observed.test(message)) return;
+    const pipeline = message.includes("pipeline creation failed");
+    retine.captureError(message, { type: pipeline ? "pipeline" : "exception", source: "Three.js" });
+  });
+  return retine;
+}
+
+// Three.js discards the adapter it requests, and a device only exposes its own
+// negotiated limits. Open the device here, the way Three.js would, so Retine can
+// report what the adapter supports, or why there is none. Without a device,
+// Three.js falls back to WebGL 2.
+export async function openGPU(retine: Retine): Promise<GPU | undefined> {
+  const options: GPURequestAdapterOptions = { featureLevel: "compatibility" };
+  let adapter: GPUAdapter | null;
+  try {
+    adapter = (await navigator.gpu?.requestAdapter(options)) ?? null;
+  } catch (error) {
+    console.warn("Couldn’t request a WebGPU adapter.", error);
+    void retine.reportAdapterError(error, options);
+    return;
+  }
+  if (!adapter) {
+    void retine.reportAdapter(null, options);
+    return;
+  }
+  try {
+    const requiredFeatures = [...adapter.features] as GPUFeatureName[];
+    return { adapter, device: await adapter.requestDevice({ requiredFeatures }) };
+  } catch (error) {
+    console.warn("Couldn’t open a WebGPU device.", error);
+    void retine.reportAdapter(adapter, options);
+    retine.captureError(error, { type: "request-device", source: "Three.js" });
+  }
+}
+
+// The SDK keeps 16 samples of each timing. Skip startup and space them out, so they
+// describe several seconds of steady playback instead of a fraction of one.
+const WARMUP = 60;
+const SAMPLES = 16;
+const STRIDE = 15;
+
+// Attach once to the live renderer. Scene changes keep the same scene and camera.
+export async function monitor(
+  retine: Retine,
+  gpu: GPU | undefined,
+  renderer: WebGPURenderer,
+  scene: Scene,
+  camera: PerspectiveCamera,
+) {
   const stop = observeThree(retine, renderer, { adapter: gpu?.adapter, revision: REVISION });
 
   let inspector: DebugSession | undefined;
@@ -80,8 +116,9 @@ export async function monitor(
     resolving = true;
     const ms = await renderer.resolveTimestampsAsync();
     resolving = false;
-    if (ms) retine.recordTiming("gpuPassMs", ms);
-    if (--passes === 0) backend.trackTimestamp = false;
+    if (!ms) return;
+    retine.recordTiming("gpuPassMs", ms);
+    passes--;
   }
 
   // Retine groups captures by their exact bytes, so each scene is drawn once at
@@ -97,16 +134,21 @@ export async function monitor(
   return {
     // Call after rendering, with the time since the previous frame.
     frame(ms: number) {
-      if (++frames <= WARMUP) return;
-      retine.recordTiming("frameMs", ms);
-      if (passes === 0) return;
       if (backend.trackTimestamp && !resolving) void timePass();
-      backend.trackTimestamp = true;
+      const sample = ++frames > WARMUP && frames % STRIDE === 0;
+      if (sample) retine.recordTiming("frameMs", ms);
+      // Time the next render.
+      backend.trackTimestamp = sample && passes > 0;
+    },
+    // Call once the first frame is on screen.
+    shown() {
+      if (!("isWebGPUBackend" in renderer.backend)) retine.reportFallback("webgl2");
     },
     needsCapture: (label: string) =>
       gpu !== undefined && (retine.enabled || retine.development) && !captured.has(label),
     capture(label: string) {
       captured.add(label);
+      backend.trackTimestamp = false;
       if (retine.development) sessionStorage.setItem("captured", JSON.stringify([...captured]));
       const live = renderer.getCanvasTarget();
       const canvas = document.createElement("canvas");

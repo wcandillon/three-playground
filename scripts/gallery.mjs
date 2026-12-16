@@ -103,21 +103,20 @@ try {
   assert.deepEqual(errors, []);
 
   // Pose as a visitor and intercept the reports, so nothing reaches the project.
-  if (backend === "WebGPU" && !previews) {
+  const all = [];
+  async function visit(setup) {
     const visitor = await browser.newPage({ viewport: { width: 1024, height: 600 } });
     await visitor.addInitScript(() =>
       Object.defineProperty(navigator, "webdriver", { value: false }),
     );
+    if (setup) await visitor.addInitScript(setup);
     const reports = [];
-    visitor.on("pageerror", (error) => errors.push(error.message));
-    visitor.on("console", (message) => {
-      if (["error", "warning"].includes(message.type())) errors.push(message.text());
-    });
     await visitor.route("https://retine.dev/**", (route) => {
-      reports.push(JSON.parse(route.request().postData()));
+      const report = JSON.parse(route.request().postData());
+      reports.push(report);
+      all.push(report);
       return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*" } });
     });
-    const captures = () => reports.flatMap((report) => report.captures ?? []);
     const until = async (condition, what) => {
       for (let i = 0; i < 100; i++) {
         if (condition()) return;
@@ -125,6 +124,16 @@ try {
       }
       assert.fail("Timed out waiting for " + what);
     };
+    return { visitor, reports, until };
+  }
+
+  if (backend === "WebGPU" && !previews) {
+    const { visitor, reports, until } = await visit();
+    visitor.on("pageerror", (error) => errors.push(error.message));
+    visitor.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) errors.push(message.text());
+    });
+    const captures = () => reports.flatMap((report) => report.captures ?? []);
     await visitor.goto(server.resolvedUrls.local[0]);
     const labels = [];
     for (const link of links) {
@@ -145,12 +154,94 @@ try {
     assert.equal(session.status, "ok");
     assert.ok(session.features.length > 0);
     assert.ok(Object.keys(session.limits).length > 0);
+    assert.equal(session.renderer, "three");
+    assert.ok(reports.every((report) => report.fallback === undefined && !report.events));
     // Timings wait for the next report or for the page to hide.
     await visitor.evaluate(() => dispatchEvent(new Event("pagehide")));
     await until(() => reports.some((report) => report.samples?.frameMs), "frame timings");
+    const samples = Object.assign({}, ...reports.map((report) => report.samples));
+    for (const name of ["shaderMs", "pipelineMs"]) assert.ok(samples[name]?.length > 0, name);
     assert.deepEqual(errors, []);
-    if (process.env.REPORTS) await writeFile(process.env.REPORTS, JSON.stringify(reports));
     console.log("Reported", session.features.length, "features and", labels.length, "captures");
+    for (const [name, values] of Object.entries(samples)) console.log(" ", name, values.join(" "));
+    await visitor.close();
+  }
+
+  // A session without WebGPU must say why, and what the visitor saw instead.
+  if (!previews) {
+    const refusals = [
+      {
+        name: "no API",
+        setup: () => Object.defineProperty(navigator, "gpu", { value: undefined }),
+        status: "no-webgpu",
+      },
+      {
+        name: "no adapter",
+        setup: () => (GPU.prototype.requestAdapter = async () => null),
+        status: "no-adapter",
+        outcome: "null",
+      },
+      {
+        name: "rejected adapter",
+        setup: () =>
+          (GPU.prototype.requestAdapter = async () => {
+            throw new DOMException("Denied", "OperationError");
+          }),
+        status: "no-adapter",
+        outcome: "rejected",
+      },
+      {
+        name: "rejected device",
+        setup: () =>
+          (GPUAdapter.prototype.requestDevice = async () => {
+            throw new DOMException("Out of luck", "OperationError");
+          }),
+        status: "ok",
+        outcome: "adapter",
+        event: "request-device",
+      },
+    ];
+    for (const { name, setup, status, outcome, event } of refusals) {
+      if (backend !== "WebGPU" && outcome) continue;
+      const { visitor, reports, until } = await visit(setup);
+      await visitor.goto(server.resolvedUrls.local[0]);
+      await until(() => reports.some((report) => report.fallback === "webgl2"), name);
+      if (event) {
+        const reported = () => reports.flatMap((report) => report.events ?? []);
+        await until(() => reported().some(({ type }) => type === event), event);
+      }
+      const { session } = reports.find((report) => report.session);
+      assert.equal(session.status, status, name);
+      assert.equal(session.adapterRequest?.outcome, outcome, name);
+      assert.ok(session.platform.libraries.three, name);
+      await visitor.close();
+      console.log("Reported a WebGL 2 fallback after", name);
+    }
+    // Three.js catches pipeline errors. Each one must still be reported, once.
+    if (backend === "WebGPU") {
+      const { visitor, reports, until } = await visit(() => {
+        for (const name of ["createRenderPipeline", "createRenderPipelineAsync"]) {
+          const create = GPUDevice.prototype[name];
+          GPUDevice.prototype[name] = function (descriptor) {
+            const vertex = { ...descriptor.vertex, entryPoint: "missing" + name };
+            return create.call(this, { ...descriptor, vertex });
+          };
+        }
+      });
+      await visitor.goto(server.resolvedUrls.local[0]);
+      const errorsWith = (text) =>
+        reports.flatMap((r) => r.events ?? []).filter(({ message }) => message.includes(text));
+      for (const name of ["createRenderPipeline", "createRenderPipelineAsync"]) {
+        const text = "missing" + name + '"';
+        await until(() => errorsWith(text).some(({ type }) => type === "pipeline"), name);
+        assert.ok(errorsWith(text).every(({ state }) => state.backend));
+      }
+      const asynchronous = errorsWith('missingcreateRenderPipelineAsync"');
+      assert.ok(asynchronous.every(({ message }) => !message.startsWith("THREE.")));
+      await visitor.close();
+      console.log("Reported pipeline errors");
+    }
+    if (process.env.REPORTS) await writeFile(process.env.REPORTS, JSON.stringify(all));
   }
 } finally {
   await browser.close();
