@@ -38,7 +38,7 @@ With WebGPU, each scene uploads one capture per page load, or per tab in develop
 
 Production builds, including `npm run preview`, report GPU and renderer information, errors, captures, shader timings, frame intervals and GPU pass times to Retine. Frame and GPU sampling starts after 60 frames and keeps 16 samples, one every 15 frames. The first scene compiles asynchronously so that its pipelines can be timed. GPU pass times need the `timestamp-query` feature. The SDK keeps one session per page load. The session records the initial scene and errors use the active scene path. Switching scenes disposes their resources and keeps the same observed renderer.
 
-The [compiled web SDK](vendors/retine-sdk-0.7.0.tgz) is a preview package installed through the lockfile. No private registry is needed. **For your own deployment**, replace the project ID and public write key in [src/retine.ts](src/retine.ts). Retine reads the app name and version from [package.json](package.json). The browser key can append reports only.
+The web SDK is [`@retine/sdk`](https://www.npmjs.com/package/@retine/sdk) on npm. **For your own deployment**, replace the project ID and public write key in [src/retine.ts](src/retine.ts). Retine reads the app name and version from [package.json](package.json). The browser key can append reports only.
 
 ## Add a study
 
